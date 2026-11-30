@@ -255,15 +255,6 @@ wheels = [
 ]
 
 [[package]]
-name = "gunicorn"
-version = "27.0.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/0e/fc/7fd4bbebc1d17394a5c98f0ef565da3341dbb664748d1bebedefead356ee/gunicorn-27.0.1.tar.gz", hash = "sha256:b1514965361c8b7e8107a80aa2a92636878df1ccfac6dd204a676426e04d9e3e", size = 876901, upload-time = "2026-11-12T22:41:11.334Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/f7/46/19ce73424bc4bcac3f0c104950fa776abdfa4515f25104916a62b63b672a/gunicorn-27.0.1-py3-none-any.whl", hash = "sha256:378b26b9a38adcf4592f28828233c1716acc55e833ea06bf48719782efaa0d10", size = 263696, upload-time = "2026-11-12T22:41:09.798Z" },
-]
-
-[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -495,14 +486,12 @@ dependencies = [
     { name = "backports-zstd", marker = "python_full_version < '3.14'" },
     { name = "fastapi" },
     { name = "fastapi-etag" },
-    { name = "gunicorn" },
     { name = "httpx2", extra = ["http2"] },
     { name = "jinja2" },
     { name = "markupsafe" },
     { name = "packageurl-python" },
     { name = "pydantic" },
     { name = "uvicorn" },
-    { name = "uvicorn-worker" },
 ]
 
 [package.dev-dependencies]
@@ -519,14 +508,12 @@ requires-dist = [
     { name = "backports-zstd", marker = "python_full_version < '3.14'", specifier = ">=1.2.0,<2.0.0" },
     { name = "fastapi", specifier = ">=0.165.0,<0.166" },
     { name = "fastapi-etag", specifier = ">=0.4.0,<0.5" },
-    { name = "gunicorn", specifier = ">=27.0.0,<28" },
     { name = "httpx2", extras = ["http2"], specifier = ">=2.3.0,<3" },
     { name = "jinja2", specifier = ">=3.1.2,<4" },
     { name = "markupsafe", specifier = ">=3.0.2,<4" },
     { name = "packageurl-python", specifier = ">=0.17.0,<0.18" },
     { name = "pydantic", specifier = ">=2.0.3,<3" },
     { name = "uvicorn", specifier = ">=0.54.0,<0.55" },
-    { name = "uvicorn-worker", specifier = ">=0.4.0,<0.5" },
 ]
 
 [package.metadata.requires-dev]
@@ -859,17 +846,4 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/da/34/30e9280707135d2cfc589dfff3cb796bd07a3aeb1a3e415ba09dd89d7bb4/uvicorn-0.54.0.tar.gz", hash = "sha256:a2e33cbfaa0306f8e6b0c13e0cb89d7d7a2da3e62b90c66e18c33d9807b28620", size = 112283, upload-time = "2026-09-25T06:52:37.601Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/38/0c/b54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943/uvicorn-0.54.0-py3-none-any.whl", hash = "sha256:505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf", size = 87427, upload-time = "2026-09-25T06:52:35.829Z" },
-]
-
-[[package]]
-name = "uvicorn-worker"
-version = "0.4.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "gunicorn" },
-    { name = "uvicorn" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/80/59/9101b9c0680fd80e9d26c07deb822a5d18a324339fcf9cd017885ee808ad/uvicorn_worker-0.4.0.tar.gz", hash = "sha256:8ee5306070d8f38dce124adce488c3c0b50f20cf0c0222b12c66188da7214493", size = 9361, upload-time = "2025-09-20T10:47:01.218Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/90/25/09cd7a90c8bb7fb693be0d6704fccd5f9778d5513214b7a01cc4a94ff314/uvicorn_worker-0.4.0-py3-none-any.whl", hash = "sha256:e2ed952cef976f5e9e429d7269640bbcafbd36c80aa80f1003c8c77a6797abde", size = 5364, upload-time = "2025-09-20T10:46:59.776Z" },
 ]
