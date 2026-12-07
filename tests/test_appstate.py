@@ -5,7 +5,7 @@ from app.appstate import (
     SrcInfoPackage,
     get_removable_packages,
     get_repositories,
-    state,
+    get_state,
 )
 
 
@@ -123,6 +123,7 @@ def test_get_removable_packages(monkeypatch):
         date="2026-01-01",
         pkgbasedesc=None,
     )
+    state = get_state()
     monkeypatch.setattr(state, "sources", {"source": source})
     monkeypatch.setattr(state, "sourceinfos", {maintained.name: srcinfo})
 

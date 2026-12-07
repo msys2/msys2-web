@@ -3,3 +3,5 @@ services:
     build: .
     ports:
       - "8160:80"
+    environment:
+      GRANIAN_WORKERS: ${GRANIAN_WORKERS:-4}

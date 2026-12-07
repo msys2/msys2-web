@@ -5,7 +5,7 @@ import json
 from urllib.parse import unquote
 
 from ..appconfig import CDX_URLS, REQUEST_TIMEOUT
-from ..appstate import Severity, Vulnerability, state
+from ..appstate import Severity, Vulnerability, get_state
 from ..utils import logger
 from .utils import check_needs_update, get_content_cached
 
@@ -82,4 +82,4 @@ async def update_cdx() -> None:
         logger.info(f"Done: {url!r}")
         vuln_mapping.update(parse_cdx(data))
 
-    state.vulnerabilities = vuln_mapping
+    get_state().vulnerabilities = vuln_mapping

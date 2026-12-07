@@ -6,7 +6,7 @@ import json
 import gzip
 
 from ..appconfig import ARCH_REPO_CONFIG, AUR_METADATA_URL, REQUEST_TIMEOUT
-from ..appstate import ExtId, ExtInfo, Repository, state
+from ..appstate import ExtId, ExtInfo, Repository, get_state
 from ..utils import arch_version_to_msys, extract_upstream_version, logger, version_is_newer_than
 from .source import parse_repo
 from .utils import check_needs_update, get_content_cached
@@ -58,14 +58,14 @@ async def update_arch_versions() -> None:
                         arch_versions[provides] = ExtInfo(provides, version, p.builddate, url, {})
 
     logger.info("done")
-    state.set_ext_infos(ExtId("archlinux", "Arch Linux", False, True), arch_versions)
+    get_state().set_ext_infos(ExtId("archlinux", "Arch Linux", False, True), arch_versions)
 
     logger.info("update versions from AUR")
     data = await get_content_cached(AUR_METADATA_URL, timeout=REQUEST_TIMEOUT)
     aur_versions = await asyncio.to_thread(_parse_aur_versions, data)
 
     logger.info("done")
-    state.set_ext_infos(ExtId("aur", "AUR", True, True), aur_versions)
+    get_state().set_ext_infos(ExtId("aur", "AUR", True, True), aur_versions)
 
 
 def _parse_aur_versions(data: bytes) -> dict[str, ExtInfo]:

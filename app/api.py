@@ -4,7 +4,7 @@ from fastapi_etag import Etag
 from pydantic import BaseModel
 
 from collections.abc import Iterable
-from .appstate import state, SrcInfoPackage, get_removable_packages
+from .appstate import get_state, SrcInfoPackage, get_removable_packages
 from .utils import extract_upstream_version, version_is_newer_than
 from .fetch.update import queue_update
 
@@ -26,13 +26,14 @@ class QueueEntry(BaseModel):
 
 
 async def get_etag(request: Request) -> str:
-    return state.etag
+    return get_state().etag
 
 
 router = APIRouter()
 
 
 def get_srcinfos_to_build() -> tuple[list[SrcInfoPackage], set[str]]:
+    state = get_state()
     srcinfos = []
 
     # packages that should be updated
@@ -71,6 +72,7 @@ def get_srcinfos_to_build() -> tuple[list[SrcInfoPackage], set[str]]:
 
 @router.get("/buildqueue2", response_model=list[QueueEntry])
 async def buildqueue2(request: Request, response: Response) -> list[QueueEntry]:
+    state = get_state()
     srcinfos, marked_new = get_srcinfos_to_build()
 
     srcinfo_provides = {}
@@ -254,7 +256,7 @@ async def removals(
 async def search(
     request: Request, response: Response, query: str = "", qtype: str = ""
 ) -> Response:
-
+    state = get_state()
     if qtype not in ["pkg", "binpkg"]:
         qtype = "pkg"
 
@@ -306,6 +308,7 @@ class OutOfDateEntry(BaseModel):
     "/outofdate", response_model=list[OutOfDateEntry], dependencies=[Depends(Etag(get_etag))]
 )
 async def outofdate(request: Request, response: Response) -> list[OutOfDateEntry]:
+    state = get_state()
     to_update = []
 
     for s in state.sources.values():

@@ -6,7 +6,7 @@ import io
 from typing import Any
 
 from ..appconfig import REQUEST_TIMEOUT
-from ..appstate import DepType, Package, Repository, Source, get_repositories, state
+from ..appstate import DepType, Package, Repository, Source, get_repositories, get_state
 from ..exttarfile import tarfile
 from ..utils import logger
 from .utils import check_needs_update, get_content_cached
@@ -138,4 +138,4 @@ async def update_source() -> None:
 
     fill_rdepends(final)
     fill_provided_by(final)
-    state.sources = final
+    get_state().sources = final

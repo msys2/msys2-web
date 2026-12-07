@@ -10,7 +10,7 @@ from urllib.parse import unquote
 from typing import Any
 
 from ..appconfig import PYPI_URLS, REQUEST_TIMEOUT
-from ..appstate import ExtId, ExtInfo, state
+from ..appstate import ExtId, ExtInfo, get_state
 from ..pkgextra import PackageReferences, PkgExtra
 from ..utils import logger
 from .utils import check_needs_update, get_content_cached
@@ -90,4 +90,4 @@ async def update_pypi_versions(pkgextra: PkgExtra) -> None:
                 pypi_name, info["version"], oldest_timestamp, info["project_url"], {}
             )
 
-    state.set_ext_infos(PyPIExtId("pypi", "PyPI", False, False), pypi_versions)
+    get_state().set_ext_infos(PyPIExtId("pypi", "PyPI", False, False), pypi_versions)

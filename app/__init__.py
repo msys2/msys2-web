@@ -3,29 +3,34 @@
 
 import os
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from collections.abc import AsyncGenerator
 
 from fastapi import FastAPI, Request
 from granian.utils.proxies import wrap_asgi_with_proxy_headers
+from starlette.types import Scope, Receive, Send
 
+from .appstate import get_state, use_state
 from .web import webapp, check_is_ready
 from .api import api
 from .utils import logger
 from .fetch.update import update_loop
 
 
-_background_tasks = set()
-
-
 # https://github.com/tiangolo/fastapi/issues/1480
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-    if not os.environ.get("NO_UPDATE_THREAD"):
-        task = asyncio.create_task(update_loop())
-        _background_tasks.add(task)
-        task.add_done_callback(_background_tasks.discard)
-    yield
+    if os.environ.get("NO_UPDATE_THREAD"):
+        yield
+        return
+
+    task = asyncio.create_task(update_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
 
 
 app = FastAPI(openapi_url=None, lifespan=lifespan)
@@ -54,6 +59,14 @@ async def api_exception_handler(request: Request, exc: Exception) -> None:
     raise exc
 
 
+async def serve_app(scope: Scope, receive: Receive, send: Send) -> None:
+    if scope["type"] == "http":
+        with use_state(get_state()):
+            await app(scope, receive, send)
+    else:
+        await app(scope, receive, send)
+
+
 asgi_app = wrap_asgi_with_proxy_headers(
-    app, trusted_hosts=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1")
+    serve_app, trusted_hosts=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1")
 )

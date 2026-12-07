@@ -7,13 +7,14 @@ import re
 import uuid
 import time
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, UTC
 from enum import Enum
 from functools import cmp_to_key, cached_property
 from urllib.parse import quote_plus, quote
 from typing import NamedTuple, Any
-from collections.abc import Iterable
-from collections.abc import Sequence
+from collections.abc import Generator, Iterable, Sequence
 from pydantic import BaseModel
 from dataclasses import dataclass, field
 from packageurl import PackageURL
@@ -93,6 +94,7 @@ def get_repositories() -> list[Repository]:
 
 
 def get_removable_packages(recursive: bool = False) -> list[Package]:
+    state = get_state()
     packages = [
         p
         for s in state.sources.values()
@@ -366,7 +368,8 @@ class AppState:
         return self._ext_infos.get(id, {})
 
     def set_ext_infos(self, id: ExtId, info: dict[str, ExtInfo]) -> None:
-        self._ext_infos[id] = info
+        # Snapshots share the existing data until the updater replaces it.
+        self._ext_infos = {**self._ext_infos, id: info}
         self._update_etag()
 
     @property
@@ -457,7 +460,7 @@ class Package:
 
     @property
     def pkgextra(self) -> PkgExtraEntry:
-        packages = state.pkgextra.packages
+        packages = get_state().pkgextra.packages
         if self.base in packages:
             return packages[self.base]
         return PkgExtraEntry()
@@ -499,12 +502,14 @@ class Package:
 
     @property
     def git_version(self) -> str:
+        state = get_state()
         if self.name in state.sourceinfos:
             return state.sourceinfos[self.name].build_version
         return ""
 
     @property
     def repo_url(self) -> str:
+        state = get_state()
         if self.name in state.sourceinfos:
             return state.sourceinfos[self.name].repo_url
         for repo in get_repositories():
@@ -514,6 +519,7 @@ class Package:
 
     @property
     def repo_path(self) -> str:
+        state = get_state()
         if self.name in state.sourceinfos:
             return state.sourceinfos[self.name].repo_path
         return self.base
@@ -581,6 +587,7 @@ class Source:
 
     @property
     def desc(self) -> str:
+        state = get_state()
         pkg = self._package
         desc = None
         # the pacman DB has no information on the "base" package,
@@ -600,7 +607,7 @@ class Source:
         """Returns a list of vulnerabilities for the package, sorted by severity, highest first.
         Also includes ignored vulnerabilities.
         """
-        vulnerabilities = state.vulnerabilities.get(self.name, [])
+        vulnerabilities = get_state().vulnerabilities.get(self.name, [])
         return sorted(vulnerabilities, key=lambda v: v.sort_key, reverse=True)
 
     @property
@@ -716,7 +723,7 @@ class Source:
 
     @property
     def pkgextra(self) -> PkgExtraEntry:
-        packages = state.pkgextra.packages
+        packages = get_state().pkgextra.packages
         if self.name in packages:
             return packages[self.name]
         return PkgExtraEntry()
@@ -728,6 +735,7 @@ class Source:
     def _external_repo_infos(self, references: PackageReferences) -> list[tuple[ExtId, ExtInfo]]:
         ext = []
         guessed_names: tuple[str, ...] | None = None
+        state = get_state()
         for ext_id in state.ext_info_ids:
             variants: Iterable[str] = []
 
@@ -1005,10 +1013,30 @@ class SrcInfoPackage:
         return packages
 
 
-state = AppState()
+_published_state = AppState()
+_current_state: ContextVar[AppState] = ContextVar("current_app_state")
+
+
+def get_state() -> AppState:
+    return _current_state.get(_published_state)
+
+
+@contextmanager
+def use_state(state: AppState) -> Generator[None]:
+    token = _current_state.set(state)
+    try:
+        yield
+    finally:
+        _current_state.reset(token)
+
+
+def publish_state(state: AppState) -> None:
+    global _published_state
+    _published_state = state
 
 
 def find_packages(query: str, qtype: str) -> list[Package | Source]:
+    state = get_state()
     if qtype not in ["pkg", "binpkg"]:
         qtype = "pkg"
     parts = query.split()

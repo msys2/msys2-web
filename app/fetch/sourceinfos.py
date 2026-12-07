@@ -6,7 +6,7 @@ import gzip
 import json
 
 from ..appconfig import REQUEST_TIMEOUT, SRCINFO_URLS
-from ..appstate import PkgExtra, SrcInfoPackage, state
+from ..appstate import PkgExtra, SrcInfoPackage, get_state
 from ..pkgextra import extra_to_pkgextra_entry
 from ..utils import logger
 from .pypi import update_pypi_versions
@@ -27,6 +27,7 @@ async def update_sourceinfos() -> None:
         data = await get_content_cached(url, timeout=REQUEST_TIMEOUT)
         await asyncio.to_thread(_parse_sourceinfos, data, result, pkgextra)
 
+    state = get_state()
     state.pkgextra = pkgextra
     state.sourceinfos = result
     await update_pypi_versions(pkgextra)

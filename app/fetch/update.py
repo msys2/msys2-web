@@ -2,16 +2,17 @@
 # SPDX-License-Identifier: MIT
 
 import asyncio
-import functools
 import sys
 import time
 import traceback
+from copy import copy
+from threading import Lock
 
 from aiolimiter import AsyncLimiter
 
 from .. import appconfig
 from ..appconfig import UPDATE_INTERVAL, UPDATE_MIN_INTERVAL, UPDATE_MIN_RATE
-from ..appstate import state
+from ..appstate import get_state, publish_state, use_state
 from ..utils import logger
 from .arch import update_arch_versions
 from .buildstatus import update_build_status
@@ -22,25 +23,28 @@ from .sourceinfos import update_sourceinfos
 from .cdx import update_cdx
 
 
-_rate_limit = AsyncLimiter(UPDATE_MIN_RATE, UPDATE_MIN_INTERVAL)
-
-
-@functools.cache
-def _get_update_queue() -> asyncio.Queue[None]:
-    return asyncio.Queue(maxsize=1)
-
-
-async def wait_for_update() -> None:
-    update_queue = _get_update_queue()
-    await update_queue.get()
+_trigger_lock = Lock()
+_update_trigger: tuple[asyncio.AbstractEventLoop, asyncio.Event] | None = None
+_update_pending = False
 
 
 def queue_update() -> None:
-    update_queue = _get_update_queue()
-    try:
-        update_queue.put_nowait(None)
-    except asyncio.QueueFull:
-        pass
+    global _update_pending
+
+    with _trigger_lock:
+        if _update_trigger is not None and not _update_pending:
+            loop, trigger = _update_trigger
+            loop.call_soon_threadsafe(trigger.set)
+            _update_pending = True
+
+
+async def wait_for_update(trigger: asyncio.Event) -> None:
+    global _update_pending
+
+    await trigger.wait()
+    with _trigger_lock:
+        trigger.clear()
+        _update_pending = False
 
 
 async def trigger_loop() -> None:
@@ -50,18 +54,34 @@ async def trigger_loop() -> None:
         queue_update()
 
 
-_background_tasks = set()
-
-
 async def update_loop() -> None:
-    task = asyncio.create_task(trigger_loop())
-    _background_tasks.add(task)
-    task.add_done_callback(_background_tasks.discard)
+    global _update_pending, _update_trigger
+
+    trigger = asyncio.Event()
+    with _trigger_lock:
+        _update_trigger = (asyncio.get_running_loop(), trigger)
+
+    timer = asyncio.create_task(trigger_loop())
+    try:
+        await run_updates(trigger)
+    finally:
+        with _trigger_lock:
+            _update_trigger = None
+            _update_pending = False
+        timer.cancel()
+        await asyncio.gather(timer, return_exceptions=True)
+
+
+async def run_updates(trigger: asyncio.Event) -> None:
+    rate_limit = AsyncLimiter(UPDATE_MIN_RATE, UPDATE_MIN_INTERVAL)
     while True:
-        async with _rate_limit:
+        async with rate_limit:
             logger.info("check for updates")
-            try:
-                t0 = time.monotonic()
+            t0 = time.monotonic()
+            # Build the next snapshot privately. Fetchers replace whole sections
+            # and leave the data shared with the previous snapshot untouched.
+            state = copy(get_state())
+            with use_state(state):
                 awaitables = []
                 if not appconfig.NO_EXTERN:
                     awaitables.extend(
@@ -79,13 +99,18 @@ async def update_loop() -> None:
                         update_cdx(),
                     ]
                 )
-                await asyncio.gather(*awaitables)
+                results = await asyncio.gather(*awaitables, return_exceptions=True)
+
+            errors = [result for result in results if isinstance(result, BaseException)]
+            for error in errors:
+                traceback.print_exception(error, file=sys.stdout)
+            if not errors:
                 state.ready = True
                 elapsed = time.monotonic() - t0
                 logger.info(f"done in {elapsed:.1f}s")
-            except Exception:
-                traceback.print_exc(file=sys.stdout)
-        logger.info("Waiting for next update")
-        await wait_for_update()
+            publish_state(state)
+
+            logger.info("Waiting for next update")
+        await wait_for_update(trigger)
         # XXX: it seems some updates don't propagate right away, so wait a bit
         await asyncio.sleep(5)

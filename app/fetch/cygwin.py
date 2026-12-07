@@ -10,7 +10,7 @@ else:
     from backports import zstd
 
 from ..appconfig import CYGWIN_METADATA_URL, REQUEST_TIMEOUT
-from ..appstate import ExtId, ExtInfo, state
+from ..appstate import ExtId, ExtInfo, get_state
 from ..utils import logger, version_is_newer_than
 from .utils import check_needs_update, get_content_cached
 
@@ -79,6 +79,7 @@ async def update_cygwin_versions() -> None:
     cygwin_versions, cygwin_versions_mingw64 = await asyncio.to_thread(
         parse_cygwin_versions, url, data
     )
+    state = get_state()
     state.set_ext_infos(ExtId("cygwin", "Cygwin", True, True), cygwin_versions)
     state.set_ext_infos(
         ExtId("cygwin-mingw64", "Cygwin-mingw64", False, True), cygwin_versions_mingw64

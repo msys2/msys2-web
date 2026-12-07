@@ -8,8 +8,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY . /app
 WORKDIR /app
 
-RUN uv sync --python 3.15 --locked --no-dev --compile-bytecode
+RUN uv sync --python 3.15t --locked --no-dev --compile-bytecode
 
-ENTRYPOINT ["uv", "run", "--no-sync", "granian", "--interface", "asgi", "--host", "0.0.0.0", "--port", "80", "--workers", "1", "--access-log", "app:asgi_app"]
+ENV GRANIAN_WORKERS=4
+ENTRYPOINT ["uv", "run", "--no-sync", "--python", "3.15t", "run.py", "--host", "0.0.0.0", "--port", "80"]
 
 EXPOSE 80

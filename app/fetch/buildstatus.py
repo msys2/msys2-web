@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 
 from ..appconfig import BUILD_STATUS_URLS, REQUEST_TIMEOUT
-from ..appstate import BuildStatus, state
+from ..appstate import BuildStatus, get_state
 from ..utils import logger
 from .utils import check_needs_update, get_content_cached_mtime
 
@@ -23,4 +23,4 @@ async def update_build_status() -> None:
     # use the newest of all status summaries
     newest = sorted(responses)[-1]
     logger.info(f"Selected: {newest[1]!r}")
-    state.build_status = BuildStatus.model_validate_json(newest[2])
+    get_state().build_status = BuildStatus.model_validate_json(newest[2])

@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi_etag import add_exception_handler as add_etag_exception_handler
 
 from .appstate import (
-    state,
+    get_state,
     get_repositories,
     get_removable_packages,
     Package,
@@ -72,7 +72,7 @@ class PackageBuildStatus(NamedTuple):
 
 
 async def get_etag(request: Request) -> str:
-    return state.etag
+    return get_state().etag
 
 
 def template_filter(name: str) -> Callable:
@@ -104,7 +104,7 @@ def is_endpoint(request: Request, endpoint: str) -> bool:
 
 @context_function("update_timestamp")
 def update_timestamp(request: Request) -> float:
-    return state.last_update
+    return get_state().last_update
 
 
 def _package_path_url(request: Request, listing_route: str, name: str) -> str:
@@ -255,7 +255,7 @@ class RepoStats(NamedTuple):
 
 @router.get("/repos", dependencies=[Depends(Etag(get_etag))])
 async def repos(request: Request, response: Response) -> Response:
-    totals = state.repo_stats()
+    totals = get_state().repo_stats()
     repos_with_stats = [
         (repo, RepoStats(*totals[repo.name, repo.variant])) for repo in get_repositories()
     ]
@@ -284,6 +284,7 @@ async def index(request: Request, response: Response) -> Response:
 
 @router.get("/base", dependencies=[Depends(Etag(get_etag))])
 async def baseindex(request: Request, response: Response, repo: str | None = None) -> Response:
+    state = get_state()
     repo_filter = repo or None
     repos = get_repositories()
 
@@ -311,6 +312,7 @@ async def baseindex(request: Request, response: Response, repo: str | None = Non
 
 @router.get("/base/{base_name}", dependencies=[Depends(Etag(get_etag))])
 async def base(request: Request, response: Response, base_name: str) -> Response:
+    state = get_state()
     if base_name in state.sources:
         res = [state.sources[base_name]]
     else:
@@ -328,6 +330,8 @@ async def base(request: Request, response: Response, base_name: str) -> Response
 
 @router.get("/security", dependencies=[Depends(Etag(get_etag))])
 async def security(request: Request, response: Response, fix_only: bool = False) -> Response:
+    state = get_state()
+
     def sort_key(s: Source) -> tuple:
         v: Vulnerability | None = s.worst_active_vulnerability
         assert v is not None
@@ -368,6 +372,7 @@ async def group(request: Request, response: Response, group_name: str | None = N
 @router.get("/groups/", dependencies=[Depends(Etag(get_etag))])
 @router.get("/groups/{group_name}", dependencies=[Depends(Etag(get_etag))])
 async def groups(request: Request, response: Response, group_name: str | None = None) -> Response:
+    state = get_state()
     if group_name is not None:
         res = state.packages_in_group(group_name)
         return templates.TemplateResponse(
@@ -396,6 +401,7 @@ async def groups(request: Request, response: Response, group_name: str | None = 
 async def basegroups(
     request: Request, response: Response, group_name: str | None = None
 ) -> Response:
+    state = get_state()
     if group_name is not None:
         groups = state.groups_in_base_group(group_name)
         return templates.TemplateResponse(
@@ -434,7 +440,7 @@ async def packages(
     repo = repo or get_repositories()[0].name
 
     packages = []
-    for s in state.sources.values():
+    for s in get_state().sources.values():
         for k, p in sorted(s.packages.items()):
             if p.repo == repo:
                 if not variant or p.repo_variant == variant:
@@ -471,7 +477,7 @@ async def package(
     repo: str | None = None,
     variant: str | None = None,
 ) -> Response:
-    packages, provides = state.lookup_package(package_name, repo=repo, variant=variant)
+    packages, provides = get_state().lookup_package(package_name, repo=repo, variant=variant)
     if provides:
         return templates.TemplateResponse(
             request,
@@ -501,7 +507,7 @@ async def updates(request: Request, response: Response, repo: str = "") -> Respo
     repos = get_repositories()
 
     packages: list[Package] = []
-    for s in state.sources.values():
+    for s in get_state().sources.values():
         for p in s.packages.values():
             if repo_filter is not None and p.repo != repo_filter:
                 continue
@@ -521,6 +527,7 @@ async def updates(request: Request, response: Response, repo: str = "") -> Respo
 
 
 def get_transitive_depends(related: list[str]) -> set[str]:
+    state = get_state()
     todo = set()
     for base in related:
         if (source := state.sources.get(base)) is not None:
@@ -557,7 +564,7 @@ async def outofdate(
 
     related_depends = get_transitive_depends(related_list)
 
-    for s in state.sources.values():
+    for s in get_state().sources.values():
         if repo_filter is not None and repo_filter not in s.repos:
             continue
 
@@ -700,7 +707,7 @@ def get_build_types() -> list[str]:
 def get_build_status(
     srcinfo: SrcInfoPackage, build_types: set[str] = set()
 ) -> list[PackageBuildStatus]:
-    build_status = state.build_status
+    build_status = get_state().build_status
 
     entry = None
     for package in build_status.packages:
@@ -729,6 +736,7 @@ def get_build_status(
 
 @router.get("/queue", dependencies=[Depends(Etag(get_etag))])
 async def queue(request: Request, response: Response, build_type: str = "") -> Response:
+    state = get_state()
     # Create entries for all packages where the version doesn't match
 
     UpdateEntry = tuple[SrcInfoPackage, Source | None, Package | None, list[PackageBuildStatus]]
@@ -840,7 +848,7 @@ async def search(request: Request, response: Response, q: str = "", t: str = "")
 
 
 async def check_is_ready(request: Request, call_next: Callable) -> Response:
-    if not state.ready:
+    if not get_state().ready:
         return Response(content="starting up...", status_code=503)
     response: Response = await call_next(request)
     return response

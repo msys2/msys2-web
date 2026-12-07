@@ -7,7 +7,7 @@ import io
 import tarfile
 
 from ..appconfig import GENTOO_SNAPSHOT_URL, REQUEST_TIMEOUT
-from ..appstate import ExtId, ExtInfo, state
+from ..appstate import ExtId, ExtInfo, get_state
 from ..utils import logger, vercmp
 from .utils import check_needs_update, get_content_cached
 
@@ -21,7 +21,7 @@ async def update_gentoo_versions() -> None:
     data = await get_content_cached(url, timeout=REQUEST_TIMEOUT)
     gentoo_versions = await asyncio.to_thread(parse_gentoo_versions, data)
     # fallback, since parsing isn't perfect and we include unstable versions
-    state.set_ext_infos(ExtId("gentoo", "Gentoo", True, True), gentoo_versions)
+    get_state().set_ext_infos(ExtId("gentoo", "Gentoo", True, True), gentoo_versions)
 
 
 def parse_gentoo_versions(data: bytes) -> dict[str, ExtInfo]:
