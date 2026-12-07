@@ -2,23 +2,16 @@
 # SPDX-License-Identifier: MIT
 
 import os
-import sys
 import argparse
+from functools import partial
 
-import uvicorn
-from app import app
-from app import appconfig
-from app import logger
+from granian import Granian
+from granian.constants import Interfaces
+from starlette.types import ASGIApp
 
 
-def main(argv: list[str]) -> int | str | None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("-c", "--cache", action="store_true", help="use local repo cache")
-    parser.add_argument(
-        "-n", "--no-extern", action="store_true", help="only use MSYS2 data, no external repos"
-    )
-    parser.add_argument("-p", "--port", type=int, default=8160, help="port number")
-    args = parser.parse_args()
+def load_app(args: argparse.Namespace) -> ASGIApp:
+    from app import appconfig, asgi_app, logger
 
     if args.cache:
         base = os.path.dirname(os.path.realpath(__file__))
@@ -30,10 +23,26 @@ def main(argv: list[str]) -> int | str | None:
         logger.info("Not using external repos")
         appconfig.NO_EXTERN = True
 
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_config=None)
+    return asgi_app
 
-    return None
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("-c", "--cache", action="store_true", help="use local repo cache")
+    parser.add_argument(
+        "-n", "--no-extern", action="store_true", help="only use MSYS2 data, no external repos"
+    )
+    parser.add_argument("-p", "--port", type=int, default=8160, help="port number")
+    args = parser.parse_args()
+
+    Granian(
+        "app:asgi_app",
+        address="127.0.0.1",
+        port=args.port,
+        interface=Interfaces.ASGI,
+        log_access=True,
+    ).serve(target_loader=partial(load_app, args), wrap_loader=False)
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    main()

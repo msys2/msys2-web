@@ -10,6 +10,6 @@ WORKDIR /app
 
 RUN uv sync --python 3.15 --locked --no-dev --compile-bytecode
 
-ENTRYPOINT ["uv", "run", "--no-sync", "uvicorn", "app:app", "--host", "0.0.0.0", "--port", "80", "--workers", "1", "--proxy-headers"]
+ENTRYPOINT ["uv", "run", "--no-sync", "granian", "--interface", "asgi", "--host", "0.0.0.0", "--port", "80", "--workers", "1", "--access-log", "app:asgi_app"]
 
 EXPOSE 80

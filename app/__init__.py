@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from collections.abc import AsyncGenerator
 
 from fastapi import FastAPI, Request
+from granian.utils.proxies import wrap_asgi_with_proxy_headers
 
 from .web import webapp, check_is_ready
 from .api import api
@@ -51,3 +52,8 @@ async def api_exception_handler(request: Request, exc: Exception) -> None:
 
     logger.error("".join(traceback.format_tb(exc.__traceback__)))
     raise exc
+
+
+asgi_app = wrap_asgi_with_proxy_headers(
+    app, trusted_hosts=os.environ.get("FORWARDED_ALLOW_IPS", "127.0.0.1")
+)
