@@ -7,6 +7,7 @@ from collections.abc import Iterable
 from .appstate import get_state, SrcInfoPackage, get_removable_packages
 from .utils import extract_upstream_version, version_is_newer_than
 from .fetch.update import queue_update
+from .web import PackageStatus, get_build_status, repo_to_build_type
 
 
 class QueueBuild(BaseModel):
@@ -23,6 +24,10 @@ class QueueEntry(BaseModel):
     repo_path: str
     source: bool
     builds: dict[str, QueueBuild]
+
+
+class BuildStatusResponse(BaseModel):
+    has_pending_builds: bool
 
 
 async def get_etag(request: Request) -> str:
@@ -68,6 +73,19 @@ def get_srcinfos_to_build() -> tuple[list[SrcInfoPackage], set[str]]:
                 marked_new.add(si.pkgname)
 
     return srcinfos, marked_new
+
+
+@router.get("/buildstatus")
+async def buildstatus() -> BuildStatusResponse:
+    """Return whether any queued package is waiting to be processed or built."""
+    srcinfos, _ = get_srcinfos_to_build()
+    pending_statuses = {PackageStatus.UNKNOWN.value, PackageStatus.WAITING_FOR_BUILD.value}
+    for srcinfo in srcinfos:
+        build_types = set(repo_to_build_type(srcinfo.repo))
+        for build in get_build_status(srcinfo, build_types):
+            if build.status_key in pending_statuses:
+                return BuildStatusResponse(has_pending_builds=True)
+    return BuildStatusResponse(has_pending_builds=False)
 
 
 @router.get("/buildqueue2", response_model=list[QueueEntry])
