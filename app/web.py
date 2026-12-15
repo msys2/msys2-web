@@ -204,7 +204,7 @@ def rdepends_type(types: set[DepType]) -> list[str]:
 
 
 @template_filter("rdepends_sort")
-def rdepends_sort(rdepends: dict[Package, set[str]]) -> list[tuple[Package, set[str]]]:
+def rdepends_sort(rdepends: dict[Package, set[DepType]]) -> list[tuple[Package, set[DepType]]]:
     return sorted(rdepends.items(), key=lambda x: (x[0].name.lower(), x[0].key))
 
 
@@ -798,9 +798,10 @@ async def queue(request: Request, response: Response, build_type: str = "") -> R
             if p.name not in state.sourceinfos:
                 # FIXME: can also break things if it's the only provides and removed,
                 # and also is ok to remove if there is a replacement
-                blockers = {rp: types for rp, types in p.rdepends.items() if rp not in removable}
+                rdepends = state.reverse_dependencies(p)
+                blockers = {rp: types for rp, types in rdepends.items() if rp not in removable}
                 removable_rdepends = {
-                    rp: types for rp, types in p.rdepends.items() if rp in removable
+                    rp: types for rp, types in rdepends.items() if rp in removable
                 }
                 removals.append((p, blockers, removable_rdepends))
 

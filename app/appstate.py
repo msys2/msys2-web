@@ -93,6 +93,32 @@ def get_repositories() -> list[Repository]:
     return l
 
 
+def _build_reverse_dependencies(
+    sources: dict[str, Source],
+) -> dict[Package, dict[Package, set[DepType]]]:
+    dependents_by_name: dict[str, dict[Package, set[DepType]]] = defaultdict(dict)
+    packages = [p for source in sources.values() for p in source.packages.values()]
+    for package in packages:
+        for deps, dep_type in (
+            (package.depends, DepType.NORMAL),
+            (package.makedepends, DepType.MAKE),
+            (package.optdepends, DepType.OPTIONAL),
+            (package.checkdepends, DepType.CHECK),
+        ):
+            for name in deps:
+                dependents_by_name[name].setdefault(package, set()).add(dep_type)
+
+    reverse_dependencies: dict[Package, dict[Package, set[DepType]]] = {}
+    for package in packages:
+        merged: dict[Package, set[DepType]] = {}
+        for name in (package.name, *package.provides):
+            for dependent, types in dependents_by_name.get(name, {}).items():
+                merged.setdefault(dependent, set()).update(types)
+        if merged:
+            reverse_dependencies[package] = merged
+    return reverse_dependencies
+
+
 def get_removable_packages(recursive: bool = False) -> list[Package]:
     state = get_state()
     packages = [
@@ -104,12 +130,14 @@ def get_removable_packages(recursive: bool = False) -> list[Package]:
     removable = set(packages)
     if recursive:
         while True:
-            safe = {p for p in removable if all(rp in removable for rp in p.rdepends)}
+            safe = {
+                p for p in removable if all(rp in removable for rp in state.reverse_dependencies(p))
+            }
             if safe == removable:
                 break
             removable = safe
     else:
-        removable = {p for p in packages if not p.rdepends}
+        removable = {p for p in packages if not state.reverse_dependencies(p)}
     return [p for p in packages if p in removable]
 
 
@@ -239,6 +267,7 @@ class AppState:
         self._packages_by_provide: dict[str, list[PackageMatch]] = {}
         self._packages_by_group: dict[str, tuple[Package, ...]] = {}
         self._groups_by_base: dict[str, tuple[str, ...]] = {}
+        self._reverse_dependencies: dict[Package, dict[Package, set[DepType]]] = {}
         self._sourceinfos: dict[str, SrcInfoPackage] = {}
         self._pkgextra: PkgExtra = PkgExtra(packages={})
         self._ext_infos: dict[ExtId, dict[str, ExtInfo]] = {}
@@ -279,11 +308,13 @@ class AppState:
                     base = get_base_group_name(package, group)
                     groups_by_base[base][group] = None
 
+        reverse_dependencies = _build_reverse_dependencies(sources)
         self._sources = sources
         self._packages_by_name = by_name
         self._packages_by_provide = by_provide
         self._packages_by_group = {group: tuple(packages) for group, packages in by_group.items()}
         self._groups_by_base = {base: tuple(groups) for base, groups in groups_by_base.items()}
+        self._reverse_dependencies = reverse_dependencies
         self._update_etag()
 
     def repo_stats(self) -> dict[tuple[str, str], tuple[int, int, int]]:
@@ -323,6 +354,12 @@ class AppState:
     def packages_named(self, name: str) -> Sequence[PackageMatch]:
         """Return exact binary package matches across all repos."""
         return self._packages_by_name.get(name, ())
+
+    def reverse_dependencies(self, package: Package) -> dict[Package, set[DepType]]:
+        return self._reverse_dependencies.get(package, {})
+
+    def providers_for(self, name: str) -> set[Package]:
+        return {package for _, package in self._packages_by_provide.get(name, ())}
 
     def lookup_package(
         self, name: str, *, repo: str | None = None, variant: str | None = None
@@ -450,13 +487,19 @@ class Package:
         self.desc = desc
         self.groups = groups
         self.licenses = licenses
-        self.rdepends: dict[Package, set[DepType]] = {}
         self.optdepends = split_optdepends(optdepends)
         self.packager = parse_packager(packager)
-        self.provided_by: set[Package] = set()
 
     def __repr__(self) -> str:
         return f"Package({self.fileurl})"
+
+    @property
+    def rdepends(self) -> dict[Package, set[DepType]]:
+        return get_state().reverse_dependencies(self)
+
+    @property
+    def provided_by(self) -> set[Package]:
+        return get_state().providers_for(self.name)
 
     @property
     def pkgextra(self) -> PkgExtraEntry:

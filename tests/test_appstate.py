@@ -83,7 +83,7 @@ def test_package_group_index():
 def test_get_removable_packages(monkeypatch):
     repo = next(r for r in get_repositories() if r.name == "msys")
 
-    def package(name):
+    def package(name, *depends):
         return Package.from_desc(
             {
                 "%NAME%": [name],
@@ -94,21 +94,18 @@ def test_get_removable_packages(monkeypatch):
                 "%FILENAME%": [f"{name}-1-1.pkg.tar.zst"],
                 "%SHA256SUM%": [""],
                 "%ARCH%": ["x86_64"],
+                "%DEPENDS%": list(depends),
             },
             name,
             repo,
         )
 
     library = package("library")
-    middle = package("middle")
-    obsolete = package("obsolete")
+    middle = package("middle", "library")
+    obsolete = package("obsolete", "middle")
     blocked_library = package("blocked-library")
-    blocked_middle = package("blocked-middle")
-    maintained = package("maintained")
-    library.rdepends = {middle: set()}
-    middle.rdepends = {obsolete: set()}
-    blocked_library.rdepends = {blocked_middle: set()}
-    blocked_middle.rdepends = {maintained: set()}
+    blocked_middle = package("blocked-middle", "blocked-library")
+    maintained = package("maintained", "blocked-middle")
     packages = [library, middle, obsolete, blocked_library, blocked_middle, maintained]
     source = Source("source")
     source.packages = {p.key: p for p in packages}
@@ -130,6 +127,7 @@ def test_get_removable_packages(monkeypatch):
     assert get_removable_packages() == [obsolete]
     assert get_removable_packages(recursive=True) == [library, middle, obsolete]
 
-    obsolete.rdepends = {library: set()}
+    library.depends["obsolete"] = set()
+    state.sources = {source.name: source}
     assert get_removable_packages() == []
     assert get_removable_packages(recursive=True) == [library, middle, obsolete]
