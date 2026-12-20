@@ -1056,20 +1056,30 @@ class SrcInfoPackage:
         return packages
 
 
+@dataclass
+class _StateScope:
+    state: AppState | None
+
+
 _published_state = AppState()
-_current_state: ContextVar[AppState] = ContextVar("current_app_state")
+_current_state: ContextVar[_StateScope] = ContextVar("current_app_state", default=_StateScope(None))
 
 
 def get_state() -> AppState:
-    return _current_state.get(_published_state)
+    state = _current_state.get().state
+    return state if state is not None else _published_state
 
 
 @contextmanager
 def use_state(state: AppState) -> Generator[None]:
-    token = _current_state.set(state)
+    scope = _StateScope(state)
+    token = _current_state.set(scope)
     try:
         yield
     finally:
+        # Free-threaded Python can copy this context into long-lived worker
+        # threads. Release the snapshot there too when its scope ends.
+        scope.state = None
         _current_state.reset(token)
 
 
