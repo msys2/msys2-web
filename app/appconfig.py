@@ -41,6 +41,15 @@ REPOSITORIES = [
         "https://github.com/msys2/MSYS2-packages",
     ),
     (
+        "msys",
+        "aarch64",
+        "",
+        "",
+        REPO_URL + "/msys/aarch64",
+        DOWNLOAD_URL + "/msys/aarch64",
+        "https://github.com/msys2/MSYS2-packages",
+    ),
+    (
         "mingw64",
         "",
         "mingw-w64-x86_64-",
