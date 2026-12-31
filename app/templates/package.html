@@ -98,7 +98,11 @@
       </dd>
 
       <dt class="col-sm-3 text-sm-end">File:</dt>
-      <dd class="col-sm-9"> <a href="{{ p.fileurl }}">{{ p.fileurl }}</a></dd>
+      <dd class="col-sm-9">
+        <a href="{{ p.fileurl }}">{{ p.fileurl }}</a>
+        <span class="small text-nowrap">(<a href="{{ p.fileurl }}?stats"
+          aria-label="Download stats">stats</a>)</span>
+      </dd>
 
       <dt class="col-sm-3 text-sm-end">SHA256:</dt>
       <dd class="col-sm-9"><code>{{ p.sha256sum }}</code></dd>
