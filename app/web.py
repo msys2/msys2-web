@@ -7,6 +7,7 @@ import os
 import re
 import datetime
 from enum import Enum
+from functools import cmp_to_key
 import urllib.parse
 from typing import Any, NamedTuple
 from collections.abc import Callable
@@ -33,7 +34,7 @@ from .appstate import (
     PackageKey,
     find_packages,
 )
-from .utils import extract_upstream_version, version_is_newer_than
+from .utils import extract_upstream_version, vercmp, version_is_newer_than
 
 router = APIRouter(default_response_class=HTMLResponse)
 DIR = os.path.dirname(os.path.realpath(__file__))
@@ -117,11 +118,15 @@ def _package_path_url(request: Request, listing_route: str, name: str) -> str:
 
 
 @context_function("package_url")
-def package_url(request: Request, package: Package, name: str | None = None) -> str:
+def package_url(
+    request: Request, package: Package, name: str | None = None, *, repo: str | None = None
+) -> str:
     name = package.name if name is None else re.split("[<>=]+", name)[0]
     url = _package_path_url(request, "packages", name)
-    if package.repo_variant:
-        url += "?variant=" + urllib.parse.quote(package.repo_variant, safe="")
+    if repo is None and package.repo_key != package.repo:
+        repo = package.repo_key
+    if repo is not None:
+        url += "?repo=" + urllib.parse.quote(repo, safe="/")
     return url
 
 
@@ -227,15 +232,24 @@ def filter_filesize(d: int) -> str:
 
 @template_filter("group_by_repo")
 def group_by_repo(packages: dict[PackageKey, Package]) -> list[tuple[str, list[Package]]]:
-    res: dict[str, list[Package]] = {}
-    for _, p in sorted(packages.items()):
-        res.setdefault(p.repo, []).append(p)
-    sorted_res = []
-    for repo in get_repositories():
-        name = repo.name
-        if name in res:
-            sorted_res.append((name, res[name]))
-    return sorted_res
+    by_repo: dict[str, dict[str, Package]] = {}
+    for p in packages.values():
+        by_repo.setdefault(p.repo, {}).setdefault(p.name, p)
+    repo_names = dict.fromkeys(repo.name for repo in get_repositories())
+    return [
+        (name, sorted(by_repo[name].values(), key=lambda p: p.name))
+        for name in repo_names
+        if name in by_repo
+    ]
+
+
+def get_repo_filter_keys() -> list[str]:
+    keys = dict.fromkeys(key for repo in get_repositories() for key in (repo.name, repo.key))
+    return list(keys)
+
+
+def get_repo_filter_names() -> list[str]:
+    return list(dict.fromkeys(repo.name for repo in get_repositories()))
 
 
 @router.get("/robots.txt")
@@ -256,9 +270,7 @@ class RepoStats(NamedTuple):
 @router.get("/repos", dependencies=[Depends(Etag(get_etag))])
 async def repos(request: Request, response: Response) -> Response:
     totals = get_state().repo_stats()
-    repos_with_stats = [
-        (repo, RepoStats(*totals[repo.name, repo.variant])) for repo in get_repositories()
-    ]
+    repos_with_stats = [(repo, RepoStats(*totals[repo.key])) for repo in get_repositories()]
     return templates.TemplateResponse(
         request,
         "repos.html",
@@ -286,15 +298,13 @@ async def index(request: Request, response: Response) -> Response:
 async def baseindex(request: Request, response: Response, repo: str | None = None) -> Response:
     state = get_state()
     repo_filter = repo or None
-    repos = get_repositories()
-
     filtered: list[Source] = []
     if repo_filter is None:
         filtered = list(state.sources.values())
     else:
         for s in state.sources.values():
             for p in s.packages.values():
-                if p.repo == repo_filter:
+                if p.matches_repo(repo_filter):
                     filtered.append(s)
                     break
 
@@ -303,7 +313,7 @@ async def baseindex(request: Request, response: Response, repo: str | None = Non
         "baseindex.html",
         {
             "sources": filtered,
-            "repos": repos,
+            "repos": get_repo_filter_names(),
             "repo_filter": repo_filter,
         },
         headers=dict(response.headers),
@@ -433,27 +443,32 @@ async def packages_redir(request: Request, response: Response) -> Response:
     )
 
 
+def package_repo_filter(request: Request, repo: str | None) -> str | None:
+    # Older package links selected an MSYS architecture with a separate parameter.
+    variant = request.query_params.get("variant")
+    if variant and (not repo or "/" not in repo):
+        return f"{repo or 'msys'}/{variant}"
+    return repo
+
+
 @router.get("/packages/", dependencies=[Depends(Etag(get_etag))])
-async def packages(
-    request: Request, response: Response, repo: str | None = None, variant: str | None = None
-) -> Response:
-    repo = repo or get_repositories()[0].name
+async def packages(request: Request, response: Response, repo: str | None = None) -> Response:
+    repos = [repository.key for repository in get_repositories()]
+    repo_filter = package_repo_filter(request, repo) or repos[0]
 
     packages = []
     for s in get_state().sources.values():
-        for k, p in sorted(s.packages.items()):
-            if p.repo == repo:
-                if not variant or p.repo_variant == variant:
-                    packages.append((s, p))
+        for _, p in sorted(s.packages.items()):
+            if p.repo_key == repo_filter:
+                packages.append((s, p))
 
-    repos = get_repositories()
     return templates.TemplateResponse(
         request,
         "packages.html",
         {
             "packages": packages,
             "repos": repos,
-            "repo_filter": repo,
+            "repo_filter": repo_filter,
         },
         headers=dict(response.headers),
     )
@@ -475,16 +490,18 @@ async def package(
     response: Response,
     package_name: str,
     repo: str | None = None,
-    variant: str | None = None,
 ) -> Response:
-    packages, provides = get_state().lookup_package(package_name, repo=repo, variant=variant)
-    if provides:
+    packages, provides = get_state().lookup_package(
+        package_name, repo=package_repo_filter(request, repo)
+    )
+    if provides or len({p.repo_key for _, p in packages}) > 1:
         return templates.TemplateResponse(
             request,
             "packagevirtual.html",
             {
                 "name": package_name,
-                "packages": provides,
+                "packages": provides or packages,
+                "virtual": bool(provides),
             },
             headers=dict(response.headers),
         )
@@ -504,12 +521,10 @@ async def package(
 async def updates(request: Request, response: Response, repo: str = "") -> Response:
 
     repo_filter = repo or None
-    repos = get_repositories()
-
     packages: list[Package] = []
     for s in get_state().sources.values():
         for p in s.packages.values():
-            if repo_filter is not None and p.repo != repo_filter:
+            if not p.matches_repo(repo_filter):
                 continue
             packages.append(p)
     packages.sort(key=lambda p: p.builddate, reverse=True)
@@ -519,7 +534,7 @@ async def updates(request: Request, response: Response, repo: str = "") -> Respo
         "updates.html",
         {
             "packages": packages[:250],
-            "repos": repos,
+            "repos": get_repo_filter_keys(),
             "repo_filter": repo_filter,
         },
         headers=dict(response.headers),
@@ -551,8 +566,6 @@ async def outofdate(
 ) -> Response:
 
     repo_filter = repo or None
-    repos = get_repositories()
-
     missing = []
     to_update = []
     all_sources = []
@@ -565,8 +578,13 @@ async def outofdate(
     related_depends = get_transitive_depends(related_list)
 
     for s in get_state().sources.values():
-        if repo_filter is not None and repo_filter not in s.repos:
-            continue
+        if repo_filter is None:
+            version = s.version
+        else:
+            versions = [p.version for p in s.packages.values() if p.repo_key == repo_filter]
+            if not versions:
+                continue
+            version = max(versions, key=cmp_to_key(vercmp))
 
         all_sources.append(s)
 
@@ -580,7 +598,7 @@ async def outofdate(
             else:
                 continue
 
-        msys_version = extract_upstream_version(s.version)
+        msys_version = extract_upstream_version(version)
         info = s.upstream_info
         if info is not None and info.version is not None:
             if version_is_newer_than(info.version, msys_version):
@@ -605,7 +623,7 @@ async def outofdate(
             "to_update": to_update,
             "missing": missing,
             "related": related or "",
-            "repos": repos,
+            "repos": [repository.key for repository in get_repositories()],
             "repo_filter": repo_filter,
         },
         headers=dict(response.headers),

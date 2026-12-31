@@ -10,9 +10,9 @@ from app.appstate import (
 
 
 def test_lookup_package():
-    repos = {repo.name: repo for repo in get_repositories()}
+    repos = {repo.key: repo for repo in get_repositories()}
     source = Source("source")
-    for name, repo in [("example", "ucrt64"), ("example-provider", "msys")]:
+    for name, repo in [("example", "ucrt64"), ("example-provider", "msys/x86_64")]:
         source.add_desc(
             {
                 "%NAME%": [name],
@@ -35,8 +35,8 @@ def test_lookup_package():
     assert not app_state.has_package("example-virtual")
     assert app_state.lookup_package("example") == ([(source, exact)], [])
     assert app_state.lookup_package("example", repo="msys") == ([], [(source, provider)])
-    assert app_state.lookup_package("example", variant="x86_64") == ([], [(source, provider)])
-    assert app_state.lookup_package("example", repo="ucrt64", variant="x86_64") == ([], [])
+    assert app_state.lookup_package("example", repo="msys/x86_64") == ([], [(source, provider)])
+    assert app_state.lookup_package("example", repo="msys/aarch64") == ([], [])
 
     app_state.sources = {}
     assert not app_state.has_package("example")

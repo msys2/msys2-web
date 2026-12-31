@@ -1,19 +1,18 @@
 {% extends "layout.html" %}
-{% block title %}Virtual Package: {{ name }}{% endblock %}
+{% set heading = "Virtual Package" if virtual else "Package" %}
+{% block title %}{{ heading }}: {{ name }}{% endblock %}
 {% block inner_content %}
 
 <div class="card mb-3">
   <div class="card-header">
-    <h4 class="card-title">Virtual Package: <a href="{{ url_for('package', package_name=name) }}">{{ name }}</a></h4>
-    <h6 class="card-subtitle mb-2 text-muted">Provided by {{ packages|length }} packages</h6>
+    <h4 class="card-title">{{ heading }}: <a href="{{ url_for('package', package_name=name) }}">{{ name }}</a></h4>
+    <h6 class="card-subtitle mb-2 text-muted">{% if virtual %}Provided by {{ packages|length }} packages{% else %}Available in multiple repositories{% endif %}</h6>
   </div>
   <div class="card-body">
 
-  {% if not packages %}
-    Package doesn't exist
-  {% else %}
   <dl class="row">
 
+      {% if virtual %}
       <dt class="col-sm-3 text-sm-end">Installation:</dt>
       <dd class="col-sm-9">
         <div class="copyable rounded">
@@ -23,17 +22,20 @@
           <button class="btn" aria-label="Copy to clipboard" onclick="App.copyToClipboard(this);">📋</button>
         </div>
       </dd>
+      {% endif %}
 
-      <dt class="col-sm-3 text-sm-end">Provided By:</dt>
+      <dt class="col-sm-3 text-sm-end">{{ "Provided By:" if virtual else "Select a Repository:" }}</dt>
       <dd class="col-sm-9">
         <ul class="list-unstyled">
-        {% for s, p in packages %}
-          <li><a href="{{ package_url(p) }}">{{ p.name }}</a></li>
+         {% for s, p in packages %}
+          <li>
+            <a href="{{ package_url(p, repo=none if virtual else p.repo_key) }}">{{ p.name if virtual else p.repo_key }}</a>
+            <span class="text-muted">{{ p.repo_key if virtual else p.version }}</span>
+          </li>
         {% endfor %}
         </ul>
       </dd>
   </dl>
-  {% endif %}
 
   </div>
 </div>

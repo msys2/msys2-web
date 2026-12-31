@@ -106,7 +106,7 @@
           <dd>
             <ul class="list-unstyled mb-0">
             {% for p in packages %}
-              <li><a href="{{ package_url(p) }}">{{ p.name }}</a></li>
+              <li><a href="{{ package_url(p, repo=repo if p.repo_key != repo else none) }}">{{ p.name }}</a></li>
             {% endfor %}
             </ul>
           </dd>

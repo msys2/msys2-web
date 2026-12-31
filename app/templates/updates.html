@@ -22,8 +22,8 @@
         <div class="col-auto">
             <select name="repo" class="form-select form-select-sm" onchange="this.form.submit()">
               <option {{ "selected" if not repo_filter or "" }} value="">All</option>
-              {% for r in repos %}
-              <option value="{{ r.name }}" {{ "selected" if repo_filter == r.name or "" }}>{{ r.name }}</option>
+              {% for key in repos %}
+              <option value="{{ key }}" {{ "selected" if repo_filter == key or "" }}>{{ key }}</option>
               {% endfor %}
             </select>
         </div>
@@ -49,7 +49,7 @@
                 {{ p.builddate|timestamp }} <span class="text-muted">(UTC)</span>
             </template>
           </td>
-          <td>{{ p.repo }}</td>
+          <td>{{ p.repo_key }}</td>
           <td><a href="{{ package_url(p) }}">{{ p.name }}</a></td>
           <td class="text-version">{{ p.version }}</td>
         </tr>

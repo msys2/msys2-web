@@ -33,7 +33,7 @@ REPOSITORIES = [
     ),
     (
         "msys",
-        "x86_64",
+        "msys/x86_64",
         "",
         "",
         REPO_URL + "/msys/x86_64",
@@ -42,7 +42,7 @@ REPOSITORIES = [
     ),
     (
         "msys",
-        "aarch64",
+        "msys/aarch64",
         "",
         "",
         REPO_URL + "/msys/aarch64",

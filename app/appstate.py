@@ -30,7 +30,7 @@ from .utils import (
 from .pkgextra import PackageReferences, PkgExtra, PkgExtraEntry
 
 
-PackageKey = tuple[str, str, str, str, str]
+PackageKey = tuple[str, str, str, str]
 type PackageMatch = tuple[Source, Package]
 
 
@@ -183,7 +183,7 @@ class Repository:
     def __init__(
         self,
         name: str,
-        variant: str,
+        key: str,
         package_prefix: str,
         base_prefix: str,
         url: str,
@@ -191,7 +191,7 @@ class Repository:
         src_url: str,
     ):
         self.name = name
-        self.variant = variant
+        self.key = key or name
         self.package_prefix = package_prefix
         self.base_prefix = base_prefix
         self.url = url
@@ -317,16 +317,16 @@ class AppState:
         self._reverse_dependencies = reverse_dependencies
         self._update_etag()
 
-    def repo_stats(self) -> dict[tuple[str, str], tuple[int, int, int]]:
+    def repo_stats(self) -> dict[str, tuple[int, int, int]]:
         """Summarize the binary packages in the current sources.
 
-        Keys are (repo name, repo variant). Values are (package count,
+        Keys identify concrete repositories. Values are (package count,
         download bytes, installed bytes). Empty configured repos have zero totals.
         """
-        totals = {(repo.name, repo.variant): (0, 0, 0) for repo in get_repositories()}
+        totals = {repo.key: (0, 0, 0) for repo in get_repositories()}
         for source in self.sources.values():
             for package in source.packages.values():
-                key = (package.repo, package.repo_variant)
+                key = package.repo_key
                 count, download_size, installed_size = totals.get(key, (0, 0, 0))
                 totals[key] = (
                     count + 1,
@@ -362,17 +362,12 @@ class AppState:
         return {package for _, package in self._packages_by_provide.get(name, ())}
 
     def lookup_package(
-        self, name: str, *, repo: str | None = None, variant: str | None = None
+        self, name: str, *, repo: str | None = None
     ) -> tuple[list[PackageMatch], list[PackageMatch]]:
         """Return exact matches, or virtual providers if no exact match fits the filters."""
 
         def matching(entries: Sequence[PackageMatch]) -> list[PackageMatch]:
-            return [
-                (source, package)
-                for source, package in entries
-                if (not repo or package.repo == repo)
-                and (not variant or package.repo_variant == variant)
-            ]
+            return [(source, package) for source, package in entries if package.matches_repo(repo)]
 
         packages = matching(self.packages_named(name))
         if packages:
@@ -445,7 +440,7 @@ class Package:
         arch: str,
         base_url: str,
         repo: str,
-        repo_variant: str,
+        repo_key: str,
         package_prefix: str,
         base_prefix: str,
         provides: list[str],
@@ -476,7 +471,7 @@ class Package:
         self.arch = arch
         self.fileurl = base_url + "/" + quote(self.filename)
         self.repo = repo
-        self.repo_variant = repo_variant
+        self.repo_key = repo_key
         self.package_prefix = package_prefix
         self.base_prefix = base_prefix
         self.provides = split_depends(provides)
@@ -492,6 +487,9 @@ class Package:
 
     def __repr__(self) -> str:
         return f"Package({self.fileurl})"
+
+    def matches_repo(self, repo: str | None) -> bool:
+        return not repo or repo == self.repo_key or repo == self.repo
 
     @property
     def rdepends(self) -> dict[Package, set[DepType]]:
@@ -556,7 +554,7 @@ class Package:
         if self.name in state.sourceinfos:
             return state.sourceinfos[self.name].repo_url
         for repo in get_repositories():
-            if repo.name == self.repo:
+            if repo.key == self.repo_key:
                 return repo.src_url
         return ""
 
@@ -584,7 +582,7 @@ class Package:
 
     @property
     def key(self) -> PackageKey:
-        return (self.repo, self.repo_variant, self.name, self.arch, self.fileurl)
+        return (self.repo_key, self.name, self.arch, self.fileurl)
 
     @classmethod
     def from_desc(
@@ -605,7 +603,7 @@ class Package:
             d["%ARCH%"][0],
             repo.download_url,
             repo.name,
-            repo.variant,
+            repo.key,
             repo.package_prefix,
             repo.base_prefix,
             d.get("%PROVIDES%", []),

@@ -155,7 +155,7 @@ SigLevel = Never</code></pre>
                       {{ p.builddate|timestamp }} <span class="text-muted">(UTC)</span>
                   </template>
               </td>
-              <td>{{ p.repo }}</td>
+              <td>{{ p.repo_key }}</td>
               <td><a href="{{ package_url(p) }}">{{ p.name }}</a></td>
               {% if blockers or removable_rdepends %}
                 <td>
