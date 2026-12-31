@@ -14,6 +14,15 @@ REPOSITORIES = [
         "https://github.com/msys2/MINGW-packages",
     ),
     (
+        "ucrtarm64",
+        "",
+        "mingw-w64-ucrt-aarch64-",
+        "mingw-w64-",
+        REPO_URL + "/mingw/ucrtarm64",
+        DOWNLOAD_URL + "/mingw/ucrtarm64",
+        "https://github.com/msys2/MINGW-packages",
+    ),
+    (
         "clang64",
         "",
         "mingw-w64-clang-x86_64-",
