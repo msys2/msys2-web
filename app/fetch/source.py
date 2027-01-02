@@ -3,11 +3,11 @@
 
 import asyncio
 import io
+import tarfile
 from typing import Any
 
 from ..appconfig import REQUEST_TIMEOUT
 from ..appstate import Repository, Source, get_repositories, get_state
-from ..exttarfile import tarfile
 from ..utils import logger
 from .utils import check_needs_update, get_content_cached
 

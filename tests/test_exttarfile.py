@@ -1,7 +1,6 @@
 import io
 import pytest
-
-from app.exttarfile import tarfile
+import tarfile
 
 
 def test_zst() -> None:

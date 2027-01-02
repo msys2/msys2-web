@@ -3,11 +3,11 @@ name = "msys2-web"
 version = "0.1.0"
 description = ""
 authors = [{ name = "Christoph Reiter", email = "reiter.christoph@gmail.com" }]
-requires-python = ">=3.13.0,<4.0"
+requires-python = ">=3.14.0,<4.0"
 license = "MIT"
 dependencies = [
     "httpx2[http2]>=2.3.0,<3",
-    "fastapi>=0.168.0,<0.169",
+    "fastapi>=0.170.0,<0.171",
     "granian>=3.0.0,<3.1",
     "jinja2>=3.1.2,<4",
     "fastapi-etag>=0.4.0,<0.5",
@@ -15,7 +15,6 @@ dependencies = [
     "pydantic>=2.0.3,<3",
     "MarkupSafe>=3.0.2,<4",
     "packageurl-python>=0.17.0,<0.18",
-    "backports-zstd>=1.2.0,<2.0.0; python_version < '3.14'",
 ]
 
 [dependency-groups]
